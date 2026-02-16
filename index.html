@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#92400e">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="manifest.json">
+  <title>Chemex Brew Guide</title>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { margin: 0; padding: 0; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect } = React;
+
+    // Lucide icons as SVG components
+    const Play = () => (
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <polygon points="5 3 19 12 5 21 5 3" />
+      </svg>
+    );
+
+    const Pause = () => (
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <rect x="6" y="4" width="4" height="16" />
+        <rect x="14" y="4" width="4" height="16" />
+      </svg>
+    );
+
+    const RotateCcw = () => (
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <polyline points="1 4 1 10 7 10" />
+        <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
+      </svg>
+    );
+
+    const Coffee = () => (
+      <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <path d="M17 8h1a4 4 0 1 1 0 8h-1" />
+        <path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z" />
+        <line x1="6" y1="2" x2="6" y2="4" />
+        <line x1="10" y1="2" x2="10" y2="4" />
+        <line x1="14" y1="2" x2="14" y2="4" />
+      </svg>
+    );
+
+    const Droplets = () => (
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <path d="M7 16.3c2.2 0 4-1.83 4-4.05 0-1.16-.57-2.26-1.71-3.19S7.29 6.75 7 5.3c-.29 1.45-1.14 2.84-2.29 3.76S3 11.1 3 12.25c0 2.22 1.8 4.05 4 4.05z" />
+        <path d="M12.56 6.6A10.97 10.97 0 0 0 14 3.02c.5 2.5 2 4.9 4 6.5s3 3.5 3 5.5a6.98 6.98 0 0 1-11.91 4.97" />
+      </svg>
+    );
+
+    const Clock = () => (
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <circle cx="12" cy="12" r="10" />
+        <polyline points="12 6 12 12 16 14" />
+      </svg>
+    );
+
+    const Star = ({ filled }) => (
+      <svg width="48" height="48" viewBox="0 0 24 24" fill={filled ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2">
+        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+      </svg>
+    );
+
+    const ChemexBrewGuide = () => {
+      const [coffeeMass, setCoffeeMass] = useState(25);
+      const [grindSize, setGrindSize] = useState('medium');
+      const [ratio, setRatio] = useState(16);
+      const [isRunning, setIsRunning] = useState(false);
+      const [time, setTime] = useState(0);
+      const [currentStep, setCurrentStep] = useState(0);
+      const [showRating, setShowRating] = useState(false);
+      const [rating, setRating] = useState(0);
+      const [brewLog, setBrewLog] = useState([]);
+      const [showLog, setShowLog] = useState(false);
+
+      // Load brew log from localStorage
+      useEffect(() => {
+        const saved = localStorage.getItem('chemexBrewLog');
+        if (saved) {
+          setBrewLog(JSON.parse(saved));
+        }
+      }, []);
+
+      // Save brew log to localStorage
+      useEffect(() => {
+        localStorage.setItem('chemexBrewLog', JSON.stringify(brewLog));
+      }, [brewLog]);
+
+      const waterMass = coffeeMass * ratio;
+      const bloomWater = coffeeMass * 2;
+
+      const steps = [
+        { name: 'Bloom', targetTime: 45, water: bloomWater, totalWater: bloomWater },
+        { name: 'Second Pour', targetTime: 75, water: Math.round((waterMass - bloomWater) * 0.6), totalWater: Math.round(bloomWater + (waterMass - bloomWater) * 0.6) },
+        { name: 'Third Pour', targetTime: 105, water: Math.round((waterMass - bloomWater) * 0.4), totalWater: waterMass },
+        { name: 'Drawdown', targetTime: 210, water: 0, totalWater: waterMass }
+      ];
+
+      useEffect(() => {
+        let interval;
+        if (isRunning) {
+          interval = setInterval(() => {
+            setTime(t => t + 1);
+          }, 1000);
+        }
+        return () => clearInterval(interval);
+      }, [isRunning]);
+
+      useEffect(() => {
+        if (time >= steps[currentStep]?.targetTime && currentStep < steps.length - 1) {
+          setCurrentStep(currentStep + 1);
+        }
+        if (time >= steps[steps.length - 1].targetTime && isRunning) {
+          setIsRunning(false);
+          setShowRating(true);
+        }
+      }, [time, currentStep]);
+
+      const formatTime = (seconds) => {
+        const mins = Math.floor(seconds / 60);
+        const secs = seconds % 60;
+        return `${mins}:${secs.toString().padStart(2, '0')}`;
+      };
+
+      const resetBrew = () => {
+        setTime(0);
+        setCurrentStep(0);
+        setIsRunning(false);
+        setShowRating(false);
+        setRating(0);
+      };
+
+      const saveBrew = () => {
+        const brew = {
+          date: new Date().toLocaleString(),
+          coffeeMass,
+          waterMass,
+          grindSize,
+          ratio,
+          rating,
+          totalTime: time
+        };
+        setBrewLog([brew, ...brewLog]);
+        resetBrew();
+      };
+
+      const getStepStatus = (index) => {
+        if (index < currentStep) return 'completed';
+        if (index === currentStep) return 'active';
+        return 'pending';
+      };
+
+      return (
+        <div className="min-h-screen bg-gradient-to-br from-amber-50 to-orange-100 p-4 sm:p-6">
+          <div className="max-w-2xl mx-auto">
+            <div className="bg-white rounded-2xl shadow-xl p-4 sm:p-8">
+              <div className="flex items-center justify-between mb-6 sm:mb-8">
+                <h1 className="text-2xl sm:text-3xl font-bold text-amber-900 flex items-center gap-2">
+                  <Coffee />
+                  Chemex
+                </h1>
+                <button
+                  onClick={() => setShowLog(!showLog)}
+                  className="px-3 py-2 sm:px-4 bg-amber-100 text-amber-900 rounded-lg hover:bg-amber-200 transition-colors text-sm sm:text-base"
+                >
+                  {showLog ? 'Hide' : 'Log'} ({brewLog.length})
+                </button>
+              </div>
+
+              {!showLog ? (
+                <>
+                  <div className="grid grid-cols-2 gap-4 sm:gap-6 mb-6 sm:mb-8">
+                    <div>
+                      <label className="block text-xs sm:text-sm font-semibold text-gray-700 mb-2">
+                        Coffee (g)
+                      </label>
+                      <input
+                        type="number"
+                        value={coffeeMass}
+                        onChange={(e) => setCoffeeMass(Number(e.target.value))}
+                        className="w-full px-3 py-2 sm:px-4 border-2 border-amber-200 rounded-lg focus:border-amber-500 focus:outline-none text-sm sm:text-base"
+                        min="15"
+                        max="60"
+                        disabled={isRunning}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs sm:text-sm font-semibold text-gray-700 mb-2">
+                        Grind
+                      </label>
+                      <select
+                        value={grindSize}
+                        onChange={(e) => setGrindSize(e.target.value)}
+                        className="w-full px-3 py-2 sm:px-4 border-2 border-amber-200 rounded-lg focus:border-amber-500 focus:outline-none text-sm sm:text-base"
+                        disabled={isRunning}
+                      >
+                        <option value="fine">Fine</option>
+                        <option value="medium-fine">Med-Fine</option>
+                        <option value="medium">Medium</option>
+                        <option value="medium-coarse">Med-Coarse</option>
+                        <option value="coarse">Coarse</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs sm:text-sm font-semibold text-gray-700 mb-2">
+                        Ratio (1:X)
+                      </label>
+                      <input
+                        type="number"
+                        value={ratio}
+                        onChange={(e) => setRatio(Number(e.target.value))}
+                        className="w-full px-3 py-2 sm:px-4 border-2 border-amber-200 rounded-lg focus:border-amber-500 focus:outline-none text-sm sm:text-base"
+                        min="14"
+                        max="18"
+                        step="0.5"
+                        disabled={isRunning}
+                      />
+                    </div>
+                    <div className="flex items-end">
+                      <div className="w-full">
+                        <label className="block text-xs sm:text-sm font-semibold text-gray-700 mb-2">
+                          Water
+                        </label>
+                        <div className="px-3 py-2 sm:px-4 bg-amber-50 border-2 border-amber-200 rounded-lg text-amber-900 font-bold text-sm sm:text-base">
+                          {waterMass}g
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="bg-gradient-to-br from-amber-100 to-orange-100 rounded-xl p-4 sm:p-6 mb-6 sm:mb-8">
+                    <div className="text-center mb-4 sm:mb-6">
+                      <div className="text-5xl sm:text-6xl font-bold text-amber-900 mb-2">
+                        {formatTime(time)}
+                      </div>
+                      <div className="text-xs sm:text-sm text-amber-700">
+                        Target: {formatTime(steps[steps.length - 1].targetTime)}
+                      </div>
+                    </div>
+
+                    <div className="flex justify-center gap-3 sm:gap-4">
+                      <button
+                        onClick={() => setIsRunning(!isRunning)}
+                        className="flex items-center gap-2 px-5 py-2.5 sm:px-6 sm:py-3 bg-amber-600 text-white rounded-lg hover:bg-amber-700 transition-colors font-semibold text-sm sm:text-base"
+                      >
+                        {isRunning ? <Pause /> : <Play />}
+                        {isRunning ? 'Pause' : 'Start'}
+                      </button>
+                      <button
+                        onClick={resetBrew}
+                        className="flex items-center gap-2 px-5 py-2.5 sm:px-6 sm:py-3 bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition-colors font-semibold text-sm sm:text-base"
+                      >
+                        <RotateCcw />
+                        Reset
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-3 sm:space-y-4">
+                    {steps.map((step, index) => {
+                      const status = getStepStatus(index);
+                      return (
+                        <div
+                          key={index}
+                          className={`p-3 sm:p-4 rounded-lg border-2 transition-all ${
+                            status === 'active'
+                              ? 'border-amber-500 bg-amber-50'
+                              : status === 'completed'
+                              ? 'border-green-300 bg-green-50 opacity-60'
+                              : 'border-gray-200 bg-gray-50 opacity-40'
+                          }`}
+                        >
+                          <div className="flex justify-between items-center mb-2">
+                            <h3 className="font-bold text-base sm:text-lg text-gray-800">
+                              {index + 1}. {step.name}
+                            </h3>
+                            <span className="text-xs sm:text-sm text-gray-600 flex items-center gap-1">
+                              <Clock />
+                              {formatTime(step.targetTime)}
+                            </span>
+                          </div>
+                          <div className="flex gap-3 sm:gap-4 text-xs sm:text-sm text-gray-700">
+                            {step.water > 0 && (
+                              <span className="flex items-center gap-1">
+                                <Droplets />
+                                Add: {step.water}g
+                              </span>
+                            )}
+                            <span className="font-semibold">
+                              Total: {step.totalWater}g
+                            </span>
+                          </div>
+                          {index === 0 && (
+                            <p className="text-xs text-gray-600 mt-2">
+                              Pour in circular motion, bloom 45s
+                            </p>
+                          )}
+                          {index === steps.length - 1 && (
+                            <p className="text-xs text-gray-600 mt-2">
+                              Let coffee drain completely
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {showRating && (
+                    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
+                      <div className="bg-white rounded-2xl p-6 sm:p-8 max-w-md w-full">
+                        <h2 className="text-xl sm:text-2xl font-bold text-amber-900 mb-4 text-center">
+                          How was your brew?
+                        </h2>
+                        <div className="flex justify-center gap-1 sm:gap-2 mb-6">
+                          {[1, 2, 3, 4, 5].map((star) => (
+                            <button
+                              key={star}
+                              onClick={() => setRating(star)}
+                              className="transition-transform hover:scale-110"
+                            >
+                              <Star filled={star <= rating} />
+                            </button>
+                          ))}
+                        </div>
+                        <div className="flex gap-3 sm:gap-4">
+                          <button
+                            onClick={saveBrew}
+                            disabled={rating === 0}
+                            className="flex-1 px-4 py-2.5 sm:px-6 sm:py-3 bg-amber-600 text-white rounded-lg hover:bg-amber-700 transition-colors font-semibold disabled:bg-gray-300 disabled:cursor-not-allowed text-sm sm:text-base"
+                          >
+                            Save
+                          </button>
+                          <button
+                            onClick={() => setShowRating(false)}
+                            className="px-4 py-2.5 sm:px-6 sm:py-3 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors font-semibold text-sm sm:text-base"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div>
+                  <h2 className="text-xl sm:text-2xl font-bold text-amber-900 mb-4 sm:mb-6">Brew History</h2>
+                  {brewLog.length === 0 ? (
+                    <p className="text-gray-500 text-center py-8 text-sm sm:text-base">
+                      No brews logged yet. Start brewing!
+                    </p>
+                  ) : (
+                    <div className="space-y-3 sm:space-y-4">
+                      {brewLog.map((brew, index) => (
+                        <div key={index} className="border-2 border-amber-200 rounded-lg p-3 sm:p-4 bg-amber-50">
+                          <div className="flex justify-between items-start mb-2">
+                            <div className="text-xs sm:text-sm text-gray-600">{brew.date}</div>
+                            <div className="flex gap-0.5 sm:gap-1">
+                              {[1, 2, 3, 4, 5].map((star) => (
+                                <svg key={star} width="16" height="16" viewBox="0 0 24 24" fill={star <= brew.rating ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2" className="text-amber-400">
+                                  <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                                </svg>
+                              ))}
+                            </div>
+                          </div>
+                          <div className="grid grid-cols-2 gap-2 text-xs sm:text-sm">
+                            <div><span className="font-semibold">Coffee:</span> {brew.coffeeMass}g</div>
+                            <div><span className="font-semibold">Water:</span> {brew.waterMass}g</div>
+                            <div><span className="font-semibold">Grind:</span> {brew.grindSize}</div>
+                            <div><span className="font-semibold">Ratio:</span> 1:{brew.ratio}</div>
+                            <div className="col-span-2">
+                              <span className="font-semibold">Time:</span> {formatTime(brew.totalTime)}
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      );
+    };
+
+    ReactDOM.render(<ChemexBrewGuide />, document.getElementById('root'));
+  </script>
+
+  <script>
+    // Register service worker
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('service-worker.js')
+          .then(registration => console.log('SW registered'))
+          .catch(err => console.log('SW registration failed'));
+      });
+    }
+  </script>
+</body>
+</html>
